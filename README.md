@@ -23,6 +23,90 @@ before considering a deployment that accepts untrusted users.
 | [backend/base/nodejs](backend/base/nodejs) | Minimal npm start template |
 | [backend/uploader](backend/uploader) | One-time starter upload and byte verification |
 
+## Building the frontend with codeZero
+
+The entire frontend in [`frontend/`](frontend/) was built iteratively with
+codeZero, an AI coding agent, in five prompts given
+one after the other against the already-working backend. At no point was the
+backend modified for the frontend: every prompt instructed codeZero to read
+the existing Express, Socket.IO, sandbox and Azure code first and connect to
+its real endpoints and events, with no mock data, hard-coded files or
+placeholder buttons. Each prompt produced a working layer that the next one
+built on:
+
+1. **Project setup and design.** CodeZero was asked to go through the whole
+   `backend/` directory (authentication, project creation, Azure storage,
+   WebSockets and terminal management), then initialise a React, TypeScript
+   and Vite app inside `frontend/` with Tailwind CSS, shadcn/ui, Lucide icons
+   and Zustand. The design system it established — near-black backgrounds
+   (`#0c0c10`), subtle grey borders, white text, a violet primary
+   (`#7447e0`) used only for actions and focus, Inter for the UI and
+   JetBrains Mono for code, compact spacing and restrained decoration — is
+   defined once in
+   [`frontend/src/style.css`](frontend/src/style.css) and the
+   shadcn-style components in `frontend/src/components/ui/` (configured in
+   `frontend/components.json`), and is reused by every later screen.
+
+2. **Authentication.** The next prompt built the minimal centred login and
+   signup pages (logo, clean inputs, one prominent submit button; username,
+   email and password on signup, email and password on login) on top of the
+   real cookie-based backend endpoints. In
+   [`frontend/src/api.ts`](frontend/src/api.ts) every request uses
+   `credentials: "same-origin"`, so the HttpOnly session cookie is sent by
+   the browser and never handled in JavaScript; session restore via
+   `GET /api/auth/me`, logout, protected routing, client-side validation
+   (including the backend's 15-character password rule), loading spinners
+   and `role="alert"` error messages are all wired to
+   `POST /api/auth/register`, `POST /api/auth/login` and
+   `POST /api/auth/logout`, redirecting signed-in users to `/projects`.
+
+3. **Project dashboard.** CodeZero then built the Replit-style dashboard in
+   `frontend/src/main.tsx`: a fixed left sidebar with the logo, a prominent
+   **New project** button, project navigation with a count, and the signed-in
+   profile at the bottom. Projects are fetched from `GET /api/projects` and
+   shown with search plus grid/list view (preference persisted in
+   `localStorage`), empty and no-results states, and loading/error handling
+   that surfaces backend rejections such as duplicate names. The create
+   modal asks for a project name and the (only supported) Node.js stack,
+   posts to `POST /api/projects`, then automatically navigates into the new
+   project's workspace using the `roomId` returned by the backend; clicking
+   an existing project opens its workspace the same way.
+
+4. **Code editor and file explorer.** The fourth prompt built the
+   full-viewport VS Code/Replit-style workspace (`frontend/src/Workspace.tsx`)
+   with a compact toolbar (back button, project name, connection status,
+   save indicator, Run/Stop), a collapsible and drag-resizable recursive
+   file explorer driven by the backend's `fetchDir` event, and Monaco Editor
+   (`frontend/src/Editor.tsx`) with multiple tabs, syntax highlighting,
+   local JS/TS and JSON workers for autocomplete, line numbers and a custom
+   `tkhm` theme. Opening a file fetches it with `fetchContent`; editing
+   autosaves after 900 ms of inactivity and immediately on Ctrl+S/Cmd+S via
+   `updateContent`, which writes straight through to Azure, with unsaved
+   (`•`) and conflict indicators, a pre-save remote check, and graceful
+   handling of disconnects and reconnects. Nothing is hard-coded — the tree
+   and tabs come entirely from the workspace contents.
+
+5. **Interactive terminal and execution.** Finally, codeZero integrated
+   xterm.js (with the fit addon) into a resizable bottom panel, connected to
+   the backend pseudo-terminal using its exact Socket.IO contract:
+   `requestTerminal`, `terminalData`, `resizeTerminal`, and the `terminal`,
+   `terminalExit`, `loaded` and `synced` events
+   ([`frontend/src/session.ts`](frontend/src/session.ts)). It behaves like a
+   real Linux shell in `/workspace` — `npm install`, `npm start`, `node`,
+   `ls`, `cd`, `mkdir` all work — with resizing, scrolling, clear,
+   copy/paste buttons, Ctrl+C copying a selection or interrupting the
+   foreground process when there is none, and long pastes chunked to stay
+   within the PTY limits. **Run** first saves all pending edits, then sends
+   `cd /workspace && npm start` to the shared shell (with an OSC completion
+   marker driving the running indicator); **Stop** sends Ctrl+C. Files
+   created or changed in the terminal are picked up through the backend's
+   `synced` events, which refresh the explorer and reconcile open tabs, and
+   disconnects fall back to a retry plus a manual **Reconnect** button. The
+   prompt closed by testing the whole flow end to end — signup, restore,
+   project creation, editing, executing code, reopening the project and
+   logout — which lives on as the Playwright suite in
+   [`frontend/tests/browser.test.mjs`](frontend/tests/browser.test.mjs).
+
 ## Architecture
 
 ```mermaid
