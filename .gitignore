@@ -1,0 +1,12 @@
+.env
+.env.*
+*.pem
+*.key
+.npmrc
+.local/
+dist/
+*.log
+test-results/
+playwright-report/
+.DS_Store
+node_modules/
